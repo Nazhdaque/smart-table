@@ -1,0 +1,56 @@
+.layout-body {
+	&:has(:is([data-sticky="y"], [data-sticky="both"])) {
+		height: 100dvh;
+		overflow: hidden;
+
+		& > main {
+			min-height: 0;
+		}
+	}
+
+	& > header {
+		grid-row: 1;
+	}
+
+	& > main {
+		grid-row: 2;
+	}
+
+	& > footer {
+		grid-row: 3;
+	}
+
+	& > :where(header, main, footer) {
+		display: grid;
+		grid-template-columns: 1fr minmax(0, var(--max-content-width)) 1fr;
+		column-gap: var(--main-content-pad-x);
+	}
+}
+
+:where(body > header, body > main, body > footer) > * {
+	grid-column: 2;
+}
+
+.full-bleed {
+	display: grid;
+	grid-column: 1 / -1;
+	grid-template-columns: subgrid;
+}
+
+.main-content {
+	align-content: center;
+	align-items: center;
+	margin-block: var(--main-content-pad-x);
+}
+
+@media print {
+	.layout-body:has(:is([data-sticky="y"], [data-sticky="both"])) {
+		height: auto;
+		overflow: visible;
+	}
+
+	.main-content {
+		align-content: start;
+		margin-block: 0;
+	}
+}

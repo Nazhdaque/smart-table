@@ -1,0 +1,41 @@
+@media (prefers-reduced-motion: reduce) {
+	html {
+		scroll-behavior: auto;
+	}
+}
+
+/* |||||||||| |||||||||| |||||||||| md */
+@media (width <= 1024px) {
+	/* utilities */
+	.md-js-auto {
+		justify-self: auto;
+	}
+	.md-gtc-auto {
+		grid-template-columns: auto;
+	}
+	.md-d-none {
+		display: none;
+	}
+}
+
+/* |||||||||| |||||||||| sm */
+@media (width <= 768px) {
+	/* utilities */
+	.sm-grid-area-auto {
+		grid-area: auto;
+	}
+	.sm-d-grid {
+		display: grid;
+	}
+}
+
+/* |||||||||| xs */
+@media (width <= 576px) {
+	/* utilities */
+	.sm-txt-trunc {
+		display: -webkit-box;
+		-webkit-line-clamp: var(--line, 1);
+		-webkit-box-orient: vertical;
+		overflow: hidden;
+	}
+}

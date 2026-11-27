@@ -1,0 +1,12 @@
+:root {
+	--ff-rg: "Geologica", sans-serif;
+}
+
+/* |||||||||| |||||||||| |||||||||| |||||||||| font mods */
+.caps {
+	text-transform: uppercase;
+}
+
+.ital {
+	font-style: italic;
+}
