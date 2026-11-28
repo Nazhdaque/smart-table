@@ -15,7 +15,7 @@
 
 /** @type {Readonly<TableSettings>} */
 export const settings = Object.freeze({
-	dataUrl: "/data/data.tsv",
+	dataUrl: "data/data.tsv",
 	title: "",
 	headers: "both",
 	sticky: "both",

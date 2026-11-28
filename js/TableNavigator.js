@@ -13,6 +13,7 @@ export class TableNavigator {
 	#wrap;
 	#table;
 	#grid;
+	#collapsedSticky;
 	#focusedCell = null;
 	#hoverCells = [];
 	#pinnedHeaders = new Set();
@@ -26,8 +27,12 @@ export class TableNavigator {
 
 		this.#wrap = wrap;
 		this.#table = table;
-		this.#grid = new GridGeometry(table);
 
+		const initial = wrap.dataset.sticky ?? "none";
+		this.#collapsedSticky =
+			initial === "x" || initial === "both" ? "both" : "y";
+
+		this.#grid = new GridGeometry(table);
 		this.#syncTabIndex();
 		this.#bindEvents();
 	}
@@ -120,6 +125,24 @@ export class TableNavigator {
 			el.style.removeProperty("--axis-idx");
 		}
 		this.#hoverCells = [];
+	}
+
+	#handleLayoutShortcut(e) {
+		if (!e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return false;
+
+		const actions = {
+			ArrowRight: () => document.body.setAttribute("data-wide", ""),
+			ArrowLeft: () => document.body.removeAttribute("data-wide"),
+			ArrowDown: () => (this.#wrap.dataset.sticky = "none"),
+			ArrowUp: () => (this.#wrap.dataset.sticky = this.#collapsedSticky),
+		};
+
+		const action = actions[e.key];
+		if (!action) return false;
+
+		e.preventDefault();
+		action();
+		return true;
 	}
 
 	#bindEvents() {
@@ -234,6 +257,8 @@ export class TableNavigator {
 		this.#table.addEventListener(
 			"keydown",
 			e => {
+				if (e.shiftKey) return;
+
 				const cell = e.target.closest("th, td");
 				if (!cell || !this.#table.contains(cell)) return;
 
@@ -259,16 +284,15 @@ export class TableNavigator {
 			e => {
 				if (e.key === "Escape") return this.#clearAllPins();
 
-				if (e.code === "KeyF" && !e.ctrlKey && !e.metaKey && !e.altKey) {
-					const tag = e.target?.tagName;
-					if (
-						tag !== "INPUT" &&
-						tag !== "TEXTAREA" &&
-						!e.target?.isContentEditable
-					) {
-						document.body.toggleAttribute("data-wide");
-					}
-				}
+				const tag = e.target?.tagName;
+				if (
+					tag === "INPUT" ||
+					tag === "TEXTAREA" ||
+					e.target?.isContentEditable
+				)
+					return;
+
+				this.#handleLayoutShortcut(e);
 			},
 			{ signal },
 		);
