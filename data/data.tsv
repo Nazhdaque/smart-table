@@ -1,0 +1,11 @@
+settings = { title: "Enterprise Security Matrix 2026", headers: "both", sticky: "both", scrollX: "auto", merge: "both" }										
+Vendor	Segment	SOAR Engine	AI Triage	Compliance	Avg Detection	Primary Suite	Deployment	SLA	Annual TCO	Analyst Verdict
+CrowdStrike	Enterprise XDR	Full Native Support	Full Native Support	SOC2 / ISO27001	4 min	Falcon Complete MDR	Cloud-Native	99.99%	$185,000	Industry benchmark for endpoint telemetry and rapid autonomous containment
+Palo Alto Networks	Enterprise XDR	Full Native Support	Full Native Support	SOC2 / ISO27001	6 min	Cortex XSIAM	Cloud-Native	99.99%	$240,000	Strongest unified platform when paired with existing NGFW perimeter infrastructure
+SentinelOne	Enterprise XDR	Full Native Support	Full Native Support			Singularity Complete	Cloud-Native	99.95%	$160,000	High automation accuracy with minimal analyst tuning required post-deployment
+Microsoft	Enterprise XDR	E5 Bundle Included	E5 Bundle Included			Defender XDR + Sentinel	Hybrid Cloud	99.95%	$145,000	Unmatched licensing efficiency for organizations standardized on Microsoft 365 E5
+Wiz	Cloud CNAPP	API Webhooks	API Webhooks	SOC2 / PCI-DSS	2 min	Wiz Cloud Platform	Agentless SaaS	99.99%	$210,000	Fastest time-to-value for multi-cloud posture and container vulnerability graphs
+Orca Security	Cloud CNAPP	API Webhooks	API Webhooks	SOC2 / PCI-DSS	3 min	Orca Cloud Security	Agentless SaaS	99.95%	$175,000	SideScanning technology eliminates runtime performance overhead on production workloads
+Prisma Cloud	Cloud CNAPP	Custom Playbooks	ML Anomaly	FedRAMP High	5 min	Palo Alto Prisma	Hybrid SaaS	99.95%	$220,000	Broadest lifecycle coverage from IaC code scanning to runtime web firewalling
+Check Point	Network NGFW	Third-Party Only	Third-Party Only	Common Criteria	< 1 min	Quantum Maestro	Hardware / Virtual	99.999%	$260,000	Zero-day threat prevention with hyperscale throughput for telecom and banking cores
+Fortinet	Network NGFW	Third-Party Only	Third-Party Only	Common Criteria	< 1 min	FortiGate Security Fabric	Hardware / Virtual	99.99%	$155,000	Superior price-to-performance ratio driven by custom ASIC acceleration
