@@ -18,6 +18,7 @@
 	--violet-500: oklch(0.6471 0.2592 310.66);
 	--sapphire-200: oklch(0.8761 0.038 274.07);
 
+	--violet-100-alpha-6: oklch(from var(--violet-100) l c h / 0.6);
 	--cyan-500-alpha-1: oklch(from var(--cyan-500) l c h / 0.1);
 	--violet-500-alpha-1: oklch(from var(--violet-500) l c h / 0.1);
 

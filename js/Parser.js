@@ -1,6 +1,7 @@
 import Papa from "papaparse";
 
 export class ParseError extends Error {
+	/** @param {string} message @param {unknown[]} [details] */
 	constructor(message, details = []) {
 		super(message);
 		this.name = "ParseError";
@@ -9,28 +10,36 @@ export class ParseError extends Error {
 }
 
 export class Parser {
-	#config;
-	#abortCtrl = null;
-
-	static #ALLOWED = {
+	static #SCHEMA = Object.freeze({
 		headers: new Set(["none", "x", "y", "both"]),
 		sticky: new Set(["none", "x", "y", "both"]),
 		scrollX: new Set(["auto", "none"]),
 		merge: new Set(["none", "x", "y", "both"]),
 		captionTag: new Set(["h1", "h2", "h3", "h4", "h5", "h6", "span"]),
-	};
+	});
+
+	static #META_PATTERN = /^settings\s*=\s*(\{[\s\S]*\});?$/;
+
+	#config;
+	#abortCtrl = null;
 
 	constructor(config = {}) {
-		this.#config = {
+		this.#config = Object.freeze({
 			delimiter: "\t",
 			skipEmptyLines: "greedy",
 			transform: val => val.trim(),
 			...config,
-		};
+		});
 	}
 
-	async load(url) {
+	abort() {
 		this.#abortCtrl?.abort();
+		this.#abortCtrl = null;
+	}
+
+	/** @param {string} url */
+	async load(url) {
+		this.abort();
 		this.#abortCtrl = new AbortController();
 
 		const response = await fetch(url, { signal: this.#abortCtrl.signal });
@@ -38,8 +47,8 @@ export class Parser {
 			throw new ParseError(`HTTP ${response.status}: ${url}`);
 		}
 
-		const type = response.headers.get("content-type") || "";
-		if (type.includes("text/html")) {
+		const contentType = response.headers.get("content-type") ?? "";
+		if (contentType.includes("text/html")) {
 			throw new ParseError(`File not found: ${url}`);
 		}
 
@@ -51,23 +60,21 @@ export class Parser {
 		return this.parse(text);
 	}
 
+	/** @param {string} raw */
 	parse(raw) {
 		if (typeof raw !== "string" || !raw.trim()) {
 			throw new ParseError("Empty TSV input");
 		}
 
-		const cleanRaw = raw.replace(/^[\r\n]+|[\r\n]+$/g, "");
-		const { data, errors } = Papa.parse(cleanRaw, this.#config);
+		const normalized = raw.replace(/^[\r\n]+|[\r\n]+$/g, "");
+		const { data, errors } = Papa.parse(normalized, { ...this.#config });
+
 		if (errors.length > 0) {
 			throw new ParseError("TSV syntax error", errors);
 		}
 
-		if (!data?.length) {
-			return { headers: [], rows: [], meta: {} };
-		}
-
-		const { meta, cleanData } = this.#extractMeta(data);
-		if (!cleanData.length) {
+		const { meta, rows: cleanData } = this.#extractMeta(data ?? []);
+		if (cleanData.length === 0) {
 			return { headers: [], rows: [], meta };
 		}
 
@@ -82,27 +89,30 @@ export class Parser {
 		return { headers, rows, meta };
 	}
 
+	/** @param {string[][]} data */
 	#extractMeta(data) {
 		const meta = {};
-		const cleanData = [];
-		const pattern = /^settings\s*=\s*(\{[\s\S]*\});?$/;
+		const rows = [];
 
 		for (const row of data) {
 			const nonEmpty = row.filter(Boolean);
 			const match =
-				nonEmpty.length === 1 ? nonEmpty.at(0).match(pattern) : null;
+				nonEmpty.length === 1
+					? nonEmpty.at(0).match(Parser.#META_PATTERN)
+					: null;
 
 			if (match) {
-				Object.assign(meta, this.#parseSettingsObject(match.at(1)));
+				Object.assign(meta, this.#parseSettings(match.at(1)));
 			} else {
-				cleanData.push(row);
+				rows.push(row);
 			}
 		}
 
-		return { meta, cleanData };
+		return { meta, rows };
 	}
 
-	#parseSettingsObject(rawObj) {
+	/** @param {string} rawObj */
+	#parseSettings(rawObj) {
 		try {
 			const jsonReady = rawObj
 				.replace(/([{,]\s*)([a-zA-Z0-9_$]+)\s*:/g, '$1"$2":')
@@ -115,8 +125,8 @@ export class Parser {
 				result.title = parsed.title.trim();
 			}
 
-			for (const [key, allowedSet] of Object.entries(Parser.#ALLOWED)) {
-				if (allowedSet.has(parsed[key])) {
+			for (const [key, allowed] of Object.entries(Parser.#SCHEMA)) {
+				if (allowed.has(parsed[key])) {
 					result[key] = parsed[key];
 				}
 			}

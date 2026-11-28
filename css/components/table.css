@@ -1,45 +1,20 @@
+/* ==========================================================================
+   1. Пульт управления и базовая геометрия (Screen + Print)
+   ========================================================================== */
+
 .table-wrap {
 	--col-min-width: 12rem;
 	--card-max-width: 36rem;
 	--border-width: 2px;
+	--focus-ring: 4px;
+	--transition-duration: 0.25s;
+	--stagger-step: 0.33s;
+	--cell-filter: brightness(1) contrast(1) saturate(1) blur(5px);
+	--cell-hover-filter: brightness(1.35) contrast(1.15) saturate(1.35) blur(8px);
 
 	container-type: inline-size;
 	min-width: 0;
 	width: 100%;
-
-	&:not([data-scroll-x="none"]) {
-		overflow-x: auto;
-	}
-
-	&:is([data-sticky="y"], [data-sticky="both"]) {
-		max-height: 100%;
-		overflow-y: auto;
-
-		& thead th {
-			position: sticky;
-			top: 0;
-			z-index: 2;
-			background-color: var(--sticky-bg, var(--cell-bg));
-		}
-	}
-
-	&:is([data-sticky="x"], [data-sticky="both"]) :where(th, td):first-child {
-		position: sticky;
-		left: 0;
-		z-index: 1;
-		background-color: var(--sticky-bg, var(--cell-bg));
-	}
-
-	&[data-sticky="both"] thead th:first-child {
-		z-index: 3;
-	}
-
-	&[data-scroll-x="auto"] table {
-		grid-template-columns: repeat(
-			var(--col-count, 4),
-			minmax(var(--col-min-width), 1fr)
-		);
-	}
 }
 
 table {
@@ -65,7 +40,6 @@ table {
 	padding: var(--gap-sm);
 	border-radius: var(--rad-inner);
 	background: var(--cell-bg) var(--bg-pos-x) 0 / var(--bg-span) no-repeat;
-	backdrop-filter: blur(5px);
 	text-align: center;
 	font-weight: 400;
 	overflow-wrap: anywhere;
@@ -89,10 +63,8 @@ table {
 tbody :where(th, td):empty {
 	display: grid;
 	background: none;
-	backdrop-filter: none;
 	pointer-events: none;
 
-	&::before,
 	&::after {
 		display: none;
 	}
@@ -116,22 +88,6 @@ td {
 :where(caption, th) {
 	padding-top: calc(var(--gap-sm) + var(--border-width));
 	text-transform: capitalize;
-
-	&::before {
-		content: "";
-		position: absolute;
-		inset: 0 0 auto;
-		z-index: -1;
-		height: max(var(--rad-inner), calc(var(--border-width) * 2));
-		border-radius: var(--rad-inner) var(--rad-inner) 0 0;
-		padding-top: var(--border-width);
-		background: var(--cell-border) var(--bg-pos-x) 0 / var(--bg-span) no-repeat;
-		mask:
-			linear-gradient(#000 0 0) content-box,
-			linear-gradient(#000 0 0);
-		mask-composite: exclude;
-		pointer-events: none;
-	}
 }
 
 caption {
@@ -141,35 +97,162 @@ caption {
 	justify-items: start;
 
 	& > * {
-		position: sticky;
-		left: var(--gap-sm);
-		width: min(100%, calc(100cqw - var(--gap-sm) * 2));
 		margin: 0;
 		font: inherit;
 		text-align: center;
 	}
 }
 
-.drop-overlay {
-	position: fixed;
-	inset: var(--gap-sm);
-	z-index: 9999;
-	display: grid;
-	place-items: center;
-	border: 2px dashed var(--heading-color, currentColor);
-	border-radius: var(--rad-inner);
-	background: var(--sticky-bg, var(--cell-bg));
-	backdrop-filter: blur(10px);
-	color: var(--heading-color);
-	font-size: 1.25rem;
-	opacity: 0;
-	pointer-events: none;
-	transition: opacity 0.2s ease;
+/* ==========================================================================
+   2. Экранный режим: стекло, градиентные дуги, скролл, sticky, hover и pin
+   ========================================================================== */
 
-	&.is-active {
+@media screen {
+	.table-wrap {
+		outline: none;
+
+		&:not([data-scroll-x="none"]) {
+			overflow-x: auto;
+		}
+
+		&:is([data-sticky="y"], [data-sticky="both"]) {
+			max-height: 100%;
+			overflow-y: auto;
+
+			& thead th {
+				position: sticky;
+				top: 0;
+				z-index: 2;
+				background-color: var(--sticky-bg, var(--cell-bg));
+			}
+
+			& tbody :where(th, td) {
+				scroll-margin-top: 4rem;
+			}
+		}
+
+		&:is([data-sticky="x"], [data-sticky="both"]) {
+			& :where(th, td):first-child {
+				position: sticky;
+				left: 0;
+				z-index: 1;
+				background-color: var(--sticky-bg, var(--cell-bg));
+			}
+
+			& tbody :where(th, td) {
+				scroll-margin-left: calc(var(--col-min-width) + var(--gap-sm));
+			}
+		}
+
+		&[data-sticky="both"] thead th:first-child {
+			z-index: 3;
+		}
+
+		&[data-scroll-x="auto"] table {
+			grid-template-columns: repeat(
+				var(--col-count, 4),
+				minmax(var(--col-min-width), 1fr)
+			);
+		}
+	}
+
+	:where(caption, th, td):not(:empty) {
+		backdrop-filter: var(--cell-filter);
+		transition: backdrop-filter var(--transition-duration) ease;
+
+		&::before {
+			content: "";
+			position: absolute;
+			inset: 0 0 auto;
+			z-index: -1;
+			height: max(var(--rad-inner), calc(var(--border-width) * 2));
+			border-radius: var(--rad-inner) var(--rad-inner) 0 0;
+			padding-top: var(--border-width);
+			background: var(--cell-border) var(--bg-pos-x) 0 / var(--bg-span)
+				no-repeat;
+			mask:
+				linear-gradient(#000 0 0) content-box,
+				linear-gradient(#000 0 0);
+			mask-composite: exclude;
+			opacity: 0;
+			pointer-events: none;
+			transition: opacity var(--transition-duration) ease;
+		}
+	}
+
+	:where(th, td):not(:empty) {
+		cursor: pointer;
+
+		&:focus-visible {
+			z-index: 1;
+			outline: var(--focus-ring) solid var(--violet-100-alpha-6);
+			outline-offset: var(--focus-ring);
+			backdrop-filter: var(--cell-hover-filter);
+		}
+	}
+
+	:where(caption, th, [data-pinned]):not(:empty)::before {
+		opacity: 1;
+	}
+
+	:where(th, td):not(:empty):is([data-pinned], [data-axis-pinned]) {
+		backdrop-filter: var(--cell-hover-filter);
+	}
+
+	caption > * {
+		position: sticky;
+		left: var(--gap-sm);
+		width: min(100%, calc(100cqw - var(--gap-sm) * 2));
+	}
+
+	.drop-overlay {
+		position: fixed;
+		inset: var(--gap-sm);
+		z-index: 9999;
+		display: grid;
+		place-items: center;
+		border: 2px dashed var(--heading-color, currentColor);
+		border-radius: var(--rad-inner);
+		background: var(--sticky-bg, var(--cell-bg));
+		backdrop-filter: blur(10px);
+		color: var(--heading-color);
+		font-size: 1.25rem;
+		opacity: 0;
+		pointer-events: none;
+		transition: opacity var(--transition-duration) ease;
+
+		&.is-active {
+			opacity: 1;
+		}
+	}
+}
+
+@media screen and (hover: hover) {
+	:where(caption, th, td):not(:empty):hover {
+		backdrop-filter: var(--cell-hover-filter);
+	}
+}
+
+@media screen and (width > 992px) {
+	:where(th, td):not(:empty):focus-visible::before {
+		opacity: 1;
+	}
+
+	tbody :where(th, td):not(:empty)[data-axis-hover] {
+		backdrop-filter: var(--cell-hover-filter);
+		transition-delay: calc(var(--axis-idx, 0) * var(--stagger-step));
+	}
+}
+
+@media screen and (width > 992px) and (hover: hover) {
+	:where(caption, th, td):not(:empty):hover::before {
 		opacity: 1;
 	}
 }
+
+/* ==========================================================================
+   3. Мобильная адаптация (карточки <= 992px)
+   ========================================================================== */
 
 @media screen and (width <= 992px) {
 	.table-wrap {
@@ -191,6 +274,7 @@ caption {
 			left: auto;
 			z-index: 2;
 			background-color: var(--sticky-bg, var(--cell-bg));
+			cursor: default;
 		}
 	}
 
@@ -231,6 +315,18 @@ caption {
 				display: none;
 			}
 		}
+
+		td:not(:empty):active {
+			backdrop-filter: var(--cell-hover-filter);
+		}
+
+		td[data-pinned]::before {
+			opacity: 0;
+		}
+
+		:where(th, td)[data-axis-pinned]:not([data-pinned]) {
+			backdrop-filter: var(--cell-filter);
+		}
 	}
 
 	td {
@@ -250,42 +346,30 @@ caption {
 	}
 }
 
+/* ==========================================================================
+   4. Режим печати (PDF)
+   ========================================================================== */
+
 @media print {
-	@page {
-		size: landscape;
-		margin: 0;
+	.drop-overlay {
+		display: none;
 	}
 
-	* {
-		print-color-adjust: exact;
-		-webkit-print-color-adjust: exact;
+	:where(caption, th, td) {
+		break-inside: avoid;
 	}
 
-	html,
-	body {
-		height: auto;
-		min-height: 0;
-		background: transparent !important;
+	:where(caption, th) {
+		--bg-w: calc(sibling-count() * 100%);
+
+		background:
+			var(--cell-border) var(--bg-pos-x) 0 / var(--bg-w) var(--border-width)
+				no-repeat,
+			var(--cell-bg) var(--bg-pos-x) var(--border-width) / var(--bg-w)
+				calc(100% - var(--border-width)) no-repeat;
 	}
 
-	body {
-		padding: 8mm;
-		break-after: avoid;
-	}
-
-	body::before {
-		content: "";
-		position: fixed;
-		inset: 0;
-		z-index: 0;
-		background-image: var(--page-bg);
-		background-repeat: no-repeat;
-		background-position: center;
-		background-size: cover;
-	}
-
-	body > :where(header, main, footer) {
-		position: relative;
-		z-index: 1;
+	caption {
+		--bg-w: 100%;
 	}
 }

@@ -1,4 +1,8 @@
 .layout-body {
+	&[data-wide] {
+		--max-content-width: 100%;
+	}
+
 	&:has(:is([data-sticky="y"], [data-sticky="both"])) {
 		height: 100dvh;
 		overflow: hidden;
@@ -50,7 +54,6 @@
 	}
 
 	.main-content {
-		align-content: start;
 		margin-block: 0;
 	}
 }

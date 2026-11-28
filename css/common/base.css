@@ -143,11 +143,12 @@ body {
 	body {
 		height: auto;
 		min-height: 0;
-		background: transparent !important;
+		background: none;
 	}
 
 	body {
-		padding: 12mm;
+		padding: 8mm;
+		break-after: avoid;
 	}
 
 	body::before {

@@ -13,8 +13,8 @@
  * @property {CaptionTag} captionTag
  */
 
-/** @type {TableSettings} */
-export const settings = {
+/** @type {Readonly<TableSettings>} */
+export const settings = Object.freeze({
 	dataUrl: "/data/data.tsv",
 	title: "",
 	headers: "both",
@@ -22,4 +22,4 @@ export const settings = {
 	scrollX: "auto",
 	merge: "both",
 	captionTag: "h1",
-};
+});

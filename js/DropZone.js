@@ -1,20 +1,19 @@
-import { ParseError } from "./Parser.js";
-
 export class DropZone {
-	#target;
 	#onData;
 	#onError;
 	#overlay;
-	#abortCtrl;
-	#depth = 0;
+	#dragDepth = 0;
+	#abortCtrl = new AbortController();
 
+	/**
+	 * @param {EventTarget} target
+	 * @param {{ onData: (raw: string) => void, onError?: (err: Error) => void }} callbacks
+	 */
 	constructor(target, { onData, onError }) {
-		this.#target = target;
 		this.#onData = onData;
-		this.#onError = onError;
-		this.#abortCtrl = new AbortController();
+		this.#onError = onError ?? console.error;
 		this.#overlay = this.#createOverlay();
-		this.#bindEvents();
+		this.#bindEvents(target);
 	}
 
 	destroy() {
@@ -25,102 +24,100 @@ export class DropZone {
 	#createOverlay() {
 		const el = document.createElement("div");
 		el.className = "drop-overlay";
-		el.textContent = "Отпустите .tsv файл для загрузки";
-		document.body.appendChild(el);
+		el.textContent = "Перетащите .tsv файл сюда";
+		document.body.append(el);
 		return el;
 	}
 
-	#bindEvents() {
+	#setActive(state) {
+		this.#overlay.classList.toggle("is-active", state);
+	}
+
+	#bindEvents(target) {
 		const { signal } = this.#abortCtrl;
 
-		this.#target.addEventListener(
+		target.addEventListener(
 			"dragenter",
 			e => {
-				if (!this.#hasFiles(e)) return;
+				if (!e.dataTransfer?.types.includes("Files")) return;
 				e.preventDefault();
-				this.#depth++;
-				this.#overlay.classList.add("is-active");
+				if (++this.#dragDepth === 1) {
+					this.#setActive(true);
+				}
 			},
 			{ signal },
 		);
 
-		this.#target.addEventListener(
+		target.addEventListener(
 			"dragover",
 			e => {
-				if (!this.#hasFiles(e)) return;
+				if (!e.dataTransfer?.types.includes("Files")) return;
 				e.preventDefault();
 				e.dataTransfer.dropEffect = "copy";
 			},
 			{ signal },
 		);
 
-		this.#target.addEventListener(
+		target.addEventListener(
 			"dragleave",
-			e => {
-				if (!this.#hasFiles(e)) return;
-				this.#depth--;
-				if (this.#depth <= 0) {
-					this.#resetOverlay();
+			() => {
+				if (--this.#dragDepth <= 0) {
+					this.#dragDepth = 0;
+					this.#setActive(false);
 				}
 			},
 			{ signal },
 		);
 
-		this.#target.addEventListener(
+		target.addEventListener(
 			"drop",
-			async e => {
+			e => {
 				e.preventDefault();
-				this.#resetOverlay();
+				this.#dragDepth = 0;
+				this.#setActive(false);
 
 				const file = e.dataTransfer?.files?.[0];
 				if (file) {
-					await this.#handleFile(file);
+					this.#readFile(file);
 				}
 			},
 			{ signal },
 		);
 
-		document.addEventListener(
+		target.addEventListener(
 			"paste",
-			async e => {
-				const file = e.clipboardData?.files?.[0];
-				if (file) {
-					e.preventDefault();
-					await this.#handleFile(file);
+			e => {
+				const tag = e.target?.tagName;
+				if (
+					tag === "INPUT" ||
+					tag === "TEXTAREA" ||
+					e.target?.isContentEditable
+				) {
 					return;
 				}
 
 				const text = e.clipboardData?.getData("text/plain");
-				if (text?.includes("\t")) {
+				if (text?.trim()) {
 					e.preventDefault();
-					this.#onData(text, "Clipboard");
+					this.#onData(text);
 				}
 			},
 			{ signal },
 		);
 	}
 
-	#resetOverlay() {
-		this.#depth = 0;
-		this.#overlay.classList.remove("is-active");
-	}
+	/** @param {File} file */
+	async #readFile(file) {
+		if (!/\.(tsv|txt|tab)$/i.test(file.name)) {
+			this.#onError(new Error(`Unsupported file format: ${file.name}`));
+			return;
+		}
 
-	#hasFiles(e) {
-		return Array.from(e.dataTransfer?.types || []).includes("Files");
-	}
-
-	async #handleFile(file) {
 		try {
-			const validExt = /\.(tsv|txt|tab)$/i.test(file.name);
-			if (!validExt && !file.type.startsWith("text/")) {
-				throw new ParseError(`Unsupported file format: ${file.name}`);
-			}
-
-			const text = await file.text();
-			const title = file.name.replace(/\.[^/.]+$/, "");
-			this.#onData(text, title);
-		} catch (err) {
-			this.#onError?.(err);
+			const content = await file.text();
+			this.#onData(content);
+		} catch {
+			this.#onError(new Error(`Failed to read file: ${file.name}`));
 		}
 	}
 }
