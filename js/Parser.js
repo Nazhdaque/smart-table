@@ -1,7 +1,6 @@
 import Papa from "papaparse";
 
 export class ParseError extends Error {
-	/** @param {string} message @param {unknown[]} [details] */
 	constructor(message, details = []) {
 		super(message);
 		this.name = "ParseError";
@@ -18,7 +17,9 @@ export class Parser {
 		captionTag: new Set(["h1", "h2", "h3", "h4", "h5", "h6", "span"]),
 	});
 
-	static #META_PATTERN = /^settings\s*=\s*(\{[\s\S]*\});?$/;
+	static #META_PATTERN = /^settings\s*=\s*\{([\s\S]*)\}\s*;?$/;
+	static #PAIR_PATTERN =
+		/([a-zA-Z_$][\w$]*)\s*:\s*(?:"((?:\\.|[^"\\])*)"|'((?:\\.|[^'\\])*)'|([a-zA-Z0-9_$-]+))/g;
 
 	#config;
 	#abortCtrl = null;
@@ -38,7 +39,6 @@ export class Parser {
 		this.#abortCtrl = null;
 	}
 
-	/** @param {string} url */
 	async load(url) {
 		this.abort();
 		this.#abortCtrl = new AbortController();
@@ -61,7 +61,6 @@ export class Parser {
 		return this.parse(text);
 	}
 
-	/** @param {string} raw */
 	parse(raw) {
 		if (typeof raw !== "string" || !raw.trim()) {
 			throw new ParseError("Empty TSV input");
@@ -82,29 +81,38 @@ export class Parser {
 
 		const [headers, ...rawRows] = cleanData;
 		const width = headers.length;
-		const rows = rawRows.map(row =>
-			row.length < width
+		const rows = rawRows.map(row => {
+			if (row.length === width) return row;
+			return row.length < width
 				? [...row, ...Array(width - row.length).fill("")]
-				: row.slice(0, width),
-		);
+				: row.slice(0, width);
+		});
 
 		return { headers, rows, meta };
 	}
 
-	/** @param {string[][]} data */
 	#extractMeta(data) {
 		const meta = {};
 		const rows = [];
 
 		for (const row of data) {
-			const nonEmpty = row.filter(Boolean);
+			let nonEmptyCount = 0;
+			let candidate = "";
+
+			for (let i = 0; i < row.length; i++) {
+				if (row[i]) {
+					nonEmptyCount++;
+					candidate = row[i];
+					if (nonEmptyCount > 1) break;
+				}
+			}
+
 			const match =
-				nonEmpty.length === 1
-					? nonEmpty.at(0).match(Parser.#META_PATTERN)
-					: null;
+				nonEmptyCount === 1 ? candidate.match(Parser.#META_PATTERN) : null;
 
 			if (match) {
-				Object.assign(meta, this.#parseSettings(match.at(1)));
+				const [, body] = match;
+				Object.assign(meta, this.#parseSettings(body));
 			} else {
 				rows.push(row);
 			}
@@ -113,29 +121,31 @@ export class Parser {
 		return { meta, rows };
 	}
 
-	/** @param {string} rawObj */
-	#parseSettings(rawObj) {
-		try {
-			const jsonReady = rawObj
-				.replace(/([{,]\s*)([a-zA-Z0-9_$]+)\s*:/g, '$1"$2":')
-				.replace(/,\s*}/g, "}");
+	#parseSettings(body) {
+		const result = {};
+		let matchedAny = false;
 
-			const parsed = JSON.parse(jsonReady);
-			const result = {};
+		for (const match of body.matchAll(Parser.#PAIR_PATTERN)) {
+			matchedAny = true;
+			const [, key, dqVal, sqVal, bareVal] = match;
+			const rawVal = dqVal ?? sqVal ?? bareVal ?? "";
+			const val = rawVal.replace(/\\(["'\\])/g, "$1").trim();
 
-			if (typeof parsed.title === "string") {
-				result.title = parsed.title.trim();
+			if (key === "title") {
+				result.title = val;
+				continue;
 			}
 
-			for (const [key, allowed] of Object.entries(Parser.#SCHEMA)) {
-				if (allowed.has(parsed[key])) {
-					result[key] = parsed[key];
-				}
+			const allowed = Parser.#SCHEMA[key];
+			if (allowed?.has(val)) {
+				result[key] = val;
 			}
+		}
 
-			return result;
-		} catch {
+		if (!matchedAny && body.trim()) {
 			throw new ParseError("Invalid settings object in TSV");
 		}
+
+		return result;
 	}
 }

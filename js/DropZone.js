@@ -1,16 +1,17 @@
 export class DropZone {
+	static #IMAGE_EXT = /\.(webp|png|jpe?g|avif|gif|svg)$/i;
+	static #DATA_EXT = /\.(tsv|txt|tab)$/i;
+
 	#onData;
+	#onImage;
 	#onError;
 	#overlay;
 	#dragDepth = 0;
 	#abortCtrl = new AbortController();
 
-	/**
-	 * @param {EventTarget} target
-	 * @param {{ onData: (raw: string) => void, onError?: (err: Error) => void }} callbacks
-	 */
-	constructor(target, { onData, onError }) {
+	constructor(target, { onData, onImage, onError }) {
 		this.#onData = onData;
+		this.#onImage = onImage;
 		this.#onError = onError ?? console.error;
 		this.#overlay = this.#createOverlay();
 		this.#bindEvents(target);
@@ -24,7 +25,7 @@ export class DropZone {
 	#createOverlay() {
 		const el = document.createElement("div");
 		el.className = "drop-overlay";
-		el.textContent = "Перетащите .tsv файл сюда";
+		el.textContent = "Перетащите .tsv файл или изображение фона сюда";
 		document.body.append(el);
 		return el;
 	}
@@ -60,7 +61,8 @@ export class DropZone {
 
 		target.addEventListener(
 			"dragleave",
-			() => {
+			e => {
+				if (!e.dataTransfer?.types.includes("Files")) return;
 				if (--this.#dragDepth <= 0) {
 					this.#dragDepth = 0;
 					this.#setActive(false);
@@ -72,13 +74,14 @@ export class DropZone {
 		target.addEventListener(
 			"drop",
 			e => {
+				if (!e.dataTransfer?.types.includes("Files")) return;
 				e.preventDefault();
 				this.#dragDepth = 0;
 				this.#setActive(false);
 
 				const file = e.dataTransfer?.files?.[0];
 				if (file) {
-					this.#readFile(file);
+					this.#handleFile(file);
 				}
 			},
 			{ signal },
@@ -96,6 +99,15 @@ export class DropZone {
 					return;
 				}
 
+				const imageFile = [...(e.clipboardData?.files ?? [])].find(f =>
+					this.#isImage(f),
+				);
+				if (imageFile) {
+					e.preventDefault();
+					this.#onImage?.(imageFile);
+					return;
+				}
+
 				const text = e.clipboardData?.getData("text/plain");
 				if (text?.trim()) {
 					e.preventDefault();
@@ -106,9 +118,19 @@ export class DropZone {
 		);
 	}
 
-	/** @param {File} file */
-	async #readFile(file) {
-		if (!/\.(tsv|txt|tab)$/i.test(file.name)) {
+	#isImage(file) {
+		return (
+			file.type.startsWith("image/") || DropZone.#IMAGE_EXT.test(file.name)
+		);
+	}
+
+	async #handleFile(file) {
+		if (this.#isImage(file)) {
+			this.#onImage?.(file);
+			return;
+		}
+
+		if (!DropZone.#DATA_EXT.test(file.name)) {
 			this.#onError(new Error(`Unsupported file format: ${file.name}`));
 			return;
 		}

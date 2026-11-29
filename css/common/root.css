@@ -1,7 +1,5 @@
 :root {
-	/* |||||||||| |||||||||| |||||||||| |||||||||| sizes */
 	--max-content-width: clamp(64rem, 100vw, 85.375rem);
-	/* --max-content-width: 100vw; */
 	--main-content-pad-x: clamp(1rem, 6.25vw + -3rem, 2rem);
 	--gap-x: clamp(1rem, 6.25vw + -3rem, 2rem);
 
@@ -9,8 +7,6 @@
 	--pad: clamp(1rem, 3.125vw + -1rem, 1.5rem);
 	--rad: clamp(1.25rem, 4.688vw + -1.75rem, 2rem);
 	--rad-inner: calc(var(--rad) - var(--pad));
-
-	/* |||||||||| |||||||||| |||||||||| |||||||||| palette */
 
 	--white: oklch(1 0 0);
 	--cyan-500: oklch(0.7404 0.1558 235.93);
@@ -35,8 +31,4 @@
 
 	--heading-color: var(--white);
 	--content-color: var(--sapphire-200);
-
-	/* |||||||||| |||||||||| |||||||||| |||||||||| demo & xxx */
-	--thickness: 0.125rem;
-	--density: 2;
 }

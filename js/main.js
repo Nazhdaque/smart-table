@@ -11,8 +11,12 @@ class App {
 	#settings;
 	#parser;
 	#builder;
+	#wrap = null;
+	#collapsedSticky = "both";
 	#dropZone = null;
 	#navigator = null;
+	#bgObjectUrl = null;
+	#abortCtrl = new AbortController();
 
 	constructor(selector, cfg) {
 		const root = document.querySelector(selector);
@@ -25,28 +29,89 @@ class App {
 	}
 
 	async init() {
+		const { signal } = this.#abortCtrl;
+
 		this.#dropZone = new DropZone(window, {
 			onData: raw => this.#renderRaw(raw, { syncUrl: true }),
+			onImage: file => this.#setBackground(file),
 			onError: err => this.#handleError(err),
 		});
 
-		window.addEventListener("hashchange", () => this.#loadInitial());
-		window.addEventListener("keydown", e => {
-			if (e.altKey && e.key === "Backspace" && location.hash) {
-				e.preventDefault();
-				history.replaceState(null, "", location.pathname + location.search);
-				this.#loadDefault();
-			}
+		window.addEventListener("hashchange", () => this.#loadInitial(), {
+			signal,
+		});
+		window.addEventListener("keydown", e => this.#handleGlobalKeydown(e), {
+			signal,
 		});
 
 		await this.#loadInitial();
 	}
 
 	destroy() {
+		this.#abortCtrl.abort();
 		this.#parser.abort();
 		this.#dropZone?.destroy();
 		this.#navigator?.destroy();
+		this.#resetBackground();
 		this.#root.replaceChildren();
+		this.#wrap = null;
+	}
+
+	#handleGlobalKeydown(e) {
+		if (e.altKey && e.key === "Backspace") {
+			e.preventDefault();
+			this.#resetBackground();
+			if (location.hash) {
+				history.replaceState(null, "", location.pathname + location.search);
+				this.#loadDefault();
+			}
+			return;
+		}
+
+		const tag = e.target?.tagName;
+		if (tag === "INPUT" || tag === "TEXTAREA" || e.target?.isContentEditable) {
+			return;
+		}
+
+		this.#handleLayoutShortcut(e);
+	}
+
+	#handleLayoutShortcut(e) {
+		if (!e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || !this.#wrap) {
+			return;
+		}
+
+		const actions = {
+			ArrowRight: () => document.body.setAttribute("data-wide", ""),
+			ArrowLeft: () => document.body.removeAttribute("data-wide"),
+			ArrowDown: () => (this.#wrap.dataset.sticky = "none"),
+			ArrowUp: () => (this.#wrap.dataset.sticky = this.#collapsedSticky),
+		};
+
+		const action = actions[e.key];
+		if (!action) return;
+
+		e.preventDefault();
+		action();
+	}
+
+	#setBackground(file) {
+		if (this.#bgObjectUrl) {
+			URL.revokeObjectURL(this.#bgObjectUrl);
+		}
+		this.#bgObjectUrl = URL.createObjectURL(file);
+		document.body.style.setProperty(
+			"--page-bg",
+			`linear-gradient(oklch(0 0 0 / 0.65), oklch(0 0 0 / 0.65)), url("${this.#bgObjectUrl}")`,
+		);
+	}
+
+	#resetBackground() {
+		if (this.#bgObjectUrl) {
+			URL.revokeObjectURL(this.#bgObjectUrl);
+			this.#bgObjectUrl = null;
+		}
+		document.body.style.removeProperty("--page-bg");
 	}
 
 	async #loadInitial() {
@@ -82,9 +147,7 @@ class App {
 					const hash = await UrlCodec.encode(raw);
 					const nextUrl = hash ?? location.pathname + location.search;
 					history.replaceState(null, "", nextUrl);
-				} catch {
-					// Игнорируем ограничения браузера на длину URL
-				}
+				} catch {}
 			}
 		} catch (err) {
 			this.#handleError(err);
@@ -94,6 +157,11 @@ class App {
 	#mount(data) {
 		this.#navigator?.destroy();
 		const view = this.#builder.build(data);
+		this.#wrap = view;
+
+		const initialSticky = view.dataset.sticky ?? "none";
+		this.#collapsedSticky = initialSticky !== "none" ? initialSticky : "both";
+
 		this.#root.replaceChildren(view);
 		this.#navigator = new TableNavigator(view);
 	}
