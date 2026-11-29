@@ -26,6 +26,7 @@ export class Parser {
 	constructor(config = {}) {
 		this.#config = Object.freeze({
 			delimiter: "\t",
+			quoteChar: "\0",
 			skipEmptyLines: "greedy",
 			transform: val => val.trim(),
 			...config,
@@ -69,8 +70,9 @@ export class Parser {
 		const normalized = raw.replace(/^[\r\n]+|[\r\n]+$/g, "");
 		const { data, errors } = Papa.parse(normalized, { ...this.#config });
 
-		if (errors.length > 0) {
-			throw new ParseError("TSV syntax error", errors);
+		const fatalErrors = errors.filter(err => err.type !== "FieldMismatch");
+		if (fatalErrors.length > 0) {
+			throw new ParseError("TSV syntax error", fatalErrors);
 		}
 
 		const { meta, rows: cleanData } = this.#extractMeta(data ?? []);

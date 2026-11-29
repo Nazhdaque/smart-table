@@ -247,7 +247,7 @@ export class TableNavigator {
 		this.#table.addEventListener(
 			"click",
 			e => {
-				if (window.getSelection()?.toString()) return;
+				if (e.target.closest("a") || window.getSelection()?.toString()) return;
 				const cell = e.target.closest("th, td");
 				if (cell && this.#table.contains(cell)) this.#togglePin(cell);
 			},

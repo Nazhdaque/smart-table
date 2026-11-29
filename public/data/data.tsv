@@ -1,11 +1,37 @@
-settings = { title: "Enterprise Security Matrix 2026", headers: "both", sticky: "both", scrollX: "auto", merge: "both" }										
-Vendor	Segment	SOAR Engine	AI Triage	Compliance	Avg Detection	Primary Suite	Deployment	SLA	Annual TCO	Analyst Verdict
-CrowdStrike	Enterprise XDR	Full Native Support	Full Native Support	SOC2 / ISO27001	4 min	Falcon Complete MDR	Cloud-Native	99.99%	$185,000	Industry benchmark for endpoint telemetry and rapid autonomous containment
-Palo Alto Networks	Enterprise XDR	Full Native Support	Full Native Support	SOC2 / ISO27001	6 min	Cortex XSIAM	Cloud-Native	99.99%	$240,000	Strongest unified platform when paired with existing NGFW perimeter infrastructure
-SentinelOne	Enterprise XDR	Full Native Support	Full Native Support			Singularity Complete	Cloud-Native	99.95%	$160,000	High automation accuracy with minimal analyst tuning required post-deployment
-Microsoft	Enterprise XDR	E5 Bundle Included	E5 Bundle Included			Defender XDR + Sentinel	Hybrid Cloud	99.95%	$145,000	Unmatched licensing efficiency for organizations standardized on Microsoft 365 E5
-Wiz	Cloud CNAPP	API Webhooks	API Webhooks	SOC2 / PCI-DSS	2 min	Wiz Cloud Platform	Agentless SaaS	99.99%	$210,000	Fastest time-to-value for multi-cloud posture and container vulnerability graphs
-Orca Security	Cloud CNAPP	API Webhooks	API Webhooks	SOC2 / PCI-DSS	3 min	Orca Cloud Security	Agentless SaaS	99.95%	$175,000	SideScanning technology eliminates runtime performance overhead on production workloads
-Prisma Cloud	Cloud CNAPP	Custom Playbooks	ML Anomaly	FedRAMP High	5 min	Palo Alto Prisma	Hybrid SaaS	99.95%	$220,000	Broadest lifecycle coverage from IaC code scanning to runtime web firewalling
-Check Point	Network NGFW	Third-Party Only	Third-Party Only	Common Criteria	< 1 min	Quantum Maestro	Hardware / Virtual	99.999%	$260,000	Zero-day threat prevention with hyperscale throughput for telecom and banking cores
-Fortinet	Network NGFW	Third-Party Only	Third-Party Only	Common Criteria	< 1 min	FortiGate Security Fabric	Hardware / Virtual	99.99%	$155,000	Superior price-to-performance ratio driven by custom ASIC acceleration
+settings = { title: "Smart-Table | Руководство пользователя", headers: "both", sticky: "both", scrollX: "none", merge: "both", captionTag: "h1" }
+Раздел	Возможность / Параметр	Управление / Значение	Описание
+Быстрый старт	Масштаб экрана	Ctrl + Колёсико мыши	Рекомендуемое действие: уменьшите масштаб до ±70% для лучшего обзора и комфортного ознакомления со всеми возможностями
+Быстрый старт	Демо-данные	Готовый пример	Попробуйте работу таблицы прямо сейчас: [Открыть таблицу с демо-данными в Google Sheets](https://docs.google.com/spreadsheets/d/18MjQMZYWRj5pD1XIDN06TAtyNW6HWYaUkL6a1NyoPJ4/edit?usp=sharing)
+Возможности	Вставка из таблиц	Ctrl + C → Ctrl + V	Выделите таблицу в Excel или Google Sheets (Ctrl + A, Ctrl + C) и вставьте на страницу (Ctrl + V)
+Возможности	Загрузка файла	Перетаскивание (Drag & Drop)	Перетащите файл .tsv мышкой прямо в окно браузера
+Возможности	Шаринг по ссылке	Копирование адресной строки	Вставленная таблица автоматически сжимается и сохраняется в URL (#d=...) — ссылкой можно сразу поделиться
+Возможности	Возврат к справке	Alt + Backspace	Сбрасывает загруженные данные и очищает адресную строку (также можно вручную стереть всё начиная с #)
+Возможности	Умное склеивание	Автоматически	Соседние ячейки (включая заголовки) с одинаковыми данными объединяются в блоки. Пустые ячейки не отрисовываются
+Возможности	Кликабельные ссылки	Автоматически	Обычные URL-адреса и ссылки в формате [Текст](URL) автоматически становятся кликабельными
+Возможности	Адаптивность	Автоматически	На мобильных экранах широкая таблица превращается в удобные карточки с липкими заголовками
+Управление	Подсветка	Наведение на заголовок	По всей строке или столбцу последовательно пробегает подсветка ячеек — удобно следить за длинными рядами
+Управление	Закрепление акцентов (пин)	Клик по ячейке или заголовку	Фиксирует подсветку для сравнения данных. Повторный клик снимает выделение
+Управление	Сброс всех пинов	Esc	Сразу снимает все закреплённые подсветки на странице
+Управление	Ширина таблицы	Shift + Стрелка вправо	Растягивает таблицу на всю ширину экрана
+Управление	Ширина таблицы	Shift + Стрелка влево	Ограничивает ширину таблицы центральной областью экрана
+Управление	Высота таблицы	Shift + Стрелка вниз	Разворачивает таблицу целиком по вертикали
+Управление	Высота таблицы	Shift + Стрелка вверх	Ограничивает высоту таблицы высотой экрана
+Управление	Навигация по сетке	Tab и стрелки	Tab фокусирует на первой ячейке, стрелки перемещают по ячейкам с учётом объединённых блоков
+Управление	Фиксация с клавиатуры	Enter или пробел	Закрепляет или снимает подсветку текущей выделенной ячейки
+Управление	Горизонтальный скролл	Shift + Колёсико мыши	Плавная прокрутка широких таблиц вбок
+Настройки визуализации	Директива конфигурации	settings = { ... }	Добавьте отдельной строкой запись с нужными параметрами в вашу таблицу, например: settings = { title: "Краткий отчёт" }. Неуказанные поля берут значения по умолчанию
+Настройки визуализации	title	"Текст заголовка"	Заголовок всей таблицы (по умолчанию пустой — скрыт)
+Настройки визуализации	headers	"both"	Заголовки отображаются и сверху (шапка), и слева (первый столбец) — по умолчанию
+Настройки визуализации	headers	"x"	Заголовки отображаются только сверху (в шапке)
+Настройки визуализации	headers	"y"	Заголовки отображаются только слева (первый столбец)
+Настройки визуализации	headers	"none"	Таблица без заголовков
+Настройки визуализации	sticky	"both"	Шапка и левый столбец фиксируются (не скроллятся) при прокрутке — по умолчанию
+Настройки визуализации	sticky	"y"	Фиксируется только верхняя шапка при вертикальной прокрутке
+Настройки визуализации	sticky	"x"	Фиксируется только левый столбец при горизонтальной прокрутке
+Настройки визуализации	sticky	"none"	Фиксация отключена, таблица прокручивается целиком
+Настройки визуализации	scrollX	"auto"	Появляется горизонтальный скролл, если колонок много — по умолчанию
+Настройки визуализации	scrollX	"none"	Все колонки сжимаются так, чтобы уместиться в ширину экрана
+Настройки визуализации	merge	"both"	Соседние ячейки с одинаковыми данными склеиваются по горизонтали и вертикали — по умолчанию
+Настройки визуализации	merge	"x"	Соседние ячейки с одинаковыми данными склеиваются только по горизонтали (внутри строки)
+Настройки визуализации	merge	"y"	Соседние ячейки с одинаковыми данными склеиваются только по вертикали (внутри столбца)
+Настройки визуализации	merge	"none"	Автоматическое склеивание отключено

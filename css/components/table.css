@@ -7,8 +7,7 @@
 	--card-max-width: 36rem;
 	--border-width: 2px;
 	--focus-ring: 4px;
-	--transition-duration: 0.25s;
-	--stagger-step: 0.33s;
+	--transition-duration: 0.2s;
 	--cell-filter: brightness(1) contrast(1) saturate(1) blur(5px);
 	--cell-hover-filter: brightness(1.35) contrast(1.15) saturate(1.35) blur(8px);
 
@@ -25,6 +24,12 @@ table {
 
 	:where(thead, tbody, tr) {
 		display: contents;
+	}
+
+	a {
+		color: var(--heading-color);
+		text-decoration: underline;
+		text-underline-offset: 0.2em;
 	}
 }
 
@@ -80,14 +85,12 @@ td {
 		grid-column: 1;
 		justify-self: end;
 		text-align: right;
-		text-transform: capitalize;
 		color: var(--heading-color);
 	}
 }
 
 :where(caption, th) {
 	padding-top: calc(var(--gap-sm) + var(--border-width));
-	text-transform: capitalize;
 }
 
 caption {
@@ -186,7 +189,7 @@ caption {
 		&:focus-visible {
 			z-index: 1;
 			outline: var(--focus-ring) solid var(--violet-100-alpha-6);
-			outline-offset: var(--focus-ring);
+			outline-offset: calc(var(--focus-ring) * -2);
 			backdrop-filter: var(--cell-hover-filter);
 		}
 	}
@@ -240,7 +243,7 @@ caption {
 
 	tbody :where(th, td):not(:empty)[data-axis-hover] {
 		backdrop-filter: var(--cell-hover-filter);
-		transition-delay: calc(var(--axis-idx, 0) * var(--stagger-step));
+		transition-delay: calc(var(--axis-idx, 0) * var(--transition-duration));
 	}
 }
 
@@ -307,13 +310,13 @@ caption {
 				padding-block: var(--gap-sm);
 			}
 
-			&[data-merged] {
-				display: grid;
-			}
-
 			&:empty {
 				display: none;
 			}
+		}
+
+		th[scope="row"][data-merged] {
+			display: grid;
 		}
 
 		td:not(:empty):active {
@@ -326,6 +329,30 @@ caption {
 
 		:where(th, td)[data-axis-pinned]:not([data-pinned]) {
 			backdrop-filter: var(--cell-filter);
+		}
+	}
+
+	td {
+		grid-template-columns: subgrid;
+		justify-items: start;
+		text-align: left;
+
+		&::after {
+			display: block;
+		}
+
+		& > * {
+			grid-column: 2;
+		}
+
+		&:not([data-cell]) {
+			grid-template-columns: 1fr;
+			justify-items: center;
+			text-align: center;
+
+			& > * {
+				grid-column: 1;
+			}
 		}
 	}
 

@@ -1,4 +1,7 @@
 export class Builder {
+	static #LINK_PATTERN =
+		/(\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<>"']+))/g;
+
 	#baseOpts;
 
 	constructor(opts = {}) {
@@ -34,7 +37,7 @@ export class Builder {
 		}
 
 		if (hasColHeaders && headers.length > 0) {
-			table.append(this.#createThead(headers));
+			table.append(this.#createThead(headers, opts.merge));
 		}
 
 		const bodyRows = hasColHeaders ? rows : [headers, ...rows];
@@ -78,20 +81,32 @@ export class Builder {
 		return caption;
 	}
 
-	#createThead(headers) {
+	#createThead(headers, merge) {
 		const thead = document.createElement("thead");
 		const tr = document.createElement("tr");
+		const [headRow] = this.#computeSpans([headers], {
+			merge: merge === "x" || merge === "both" ? "x" : "none",
+		});
 
-		headers.forEach((text, idx) => {
-			const col = String(idx + 1);
+		headRow.forEach((meta, idx) => {
+			const c1 = idx + 1;
 			const th = document.createElement("th");
 			th.scope = "col";
-			th.textContent = text;
-			th.style.setProperty("--col", col);
-			th.dataset.c1 = col;
-			th.dataset.c2 = col;
+			this.#renderContent(th, meta.val);
+			th.style.setProperty("--col", String(c1));
+			th.dataset.c1 = String(c1);
+			th.dataset.c2 = String(c1 + meta.colSpan - 1);
 			th.dataset.r1 = "1";
 			th.dataset.r2 = "1";
+
+			if (meta.colSpan > 1) {
+				th.style.setProperty("--col-span", String(meta.colSpan));
+				th.setAttribute("colspan", String(meta.colSpan));
+			}
+			if (meta.merged) {
+				th.dataset.merged = "";
+			}
+
 			tr.append(th);
 		});
 
@@ -105,7 +120,7 @@ export class Builder {
 		{ hasColHeaders, hasRowHeaders, merge, rowOffset },
 	) {
 		const tbody = document.createElement("tbody");
-		const grid = this.#computeSpans(rows, { hasRowHeaders, merge });
+		const grid = this.#computeSpans(rows, { merge });
 
 		grid.forEach((rowCells, rIdx) => {
 			const tr = document.createElement("tr");
@@ -144,10 +159,9 @@ export class Builder {
 		return tbody;
 	}
 
-	#computeSpans(rows, { hasRowHeaders, merge }) {
+	#computeSpans(rows, { merge }) {
 		const mergeX = merge === "x" || merge === "both";
 		const mergeY = merge === "y" || merge === "both";
-		const startCol = hasRowHeaders ? 1 : 0;
 
 		const grid = rows.map(row =>
 			row.map(val => ({ val, colSpan: 1, rowSpan: 1, merged: false })),
@@ -155,7 +169,7 @@ export class Builder {
 
 		if (mergeX) {
 			for (const row of grid) {
-				for (let c = startCol; c < row.length; c++) {
+				for (let c = 0; c < row.length; c++) {
 					const cell = row[c];
 					if (!cell || cell.merged || !cell.val) continue;
 
@@ -170,8 +184,8 @@ export class Builder {
 		}
 
 		if (mergeY) {
-			const colCount = grid[0]?.length ?? 0;
-			for (let c = startCol; c < colCount; c++) {
+			const colCount = grid?.length ?? 0;
+			for (let c = 0; c < colCount; c++) {
 				for (let r = 0; r < grid.length; r++) {
 					const cell = grid[r]?.[c];
 					if (!cell || cell.merged || !cell.val) continue;
@@ -198,19 +212,44 @@ export class Builder {
 	}
 
 	#createCell(val, colName, isRowHead) {
+		const el = document.createElement(isRowHead ? "th" : "td");
 		if (isRowHead) {
-			const th = document.createElement("th");
-			th.scope = "row";
-			th.textContent = val;
-			return th;
+			el.scope = "row";
+		} else if (colName) {
+			el.dataset.cell = colName;
+		}
+		this.#renderContent(el, val);
+		return el;
+	}
+
+	#renderContent(el, val) {
+		if (!val || !val.includes("http")) {
+			el.textContent = val;
+			return;
 		}
 
-		const td = document.createElement("td");
-		if (colName) {
-			td.dataset.cell = colName;
+		let lastIndex = 0;
+		for (const match of val.matchAll(Builder.#LINK_PATTERN)) {
+			const [full, , mdLabel, mdUrl, rawUrl] = match;
+			const start = match.index;
+
+			if (start > lastIndex) {
+				el.append(document.createTextNode(val.slice(lastIndex, start)));
+			}
+
+			const link = document.createElement("a");
+			link.href = mdUrl ?? rawUrl;
+			link.textContent = mdLabel ?? rawUrl;
+			link.target = "_blank";
+			link.rel = "noopener noreferrer";
+			el.append(link);
+
+			lastIndex = start + full.length;
 		}
-		td.textContent = val;
-		return td;
+
+		if (lastIndex < val.length) {
+			el.append(document.createTextNode(val.slice(lastIndex)));
+		}
 	}
 
 	#formatHtml(html) {
