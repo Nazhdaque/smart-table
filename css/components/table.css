@@ -24,7 +24,7 @@
 				oklch(0 0 0 / var(--table-bg-alpha, 0.65)),
 				oklch(0 0 0 / var(--table-bg-alpha, 0.65))
 			),
-			var(--table-bg-image, url("./images/img-179.webp"));
+			var(--table-bg-image, url("/images/img-179.webp"));
 		background-repeat: no-repeat;
 		background-position: center;
 		background-size: cover;
