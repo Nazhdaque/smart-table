@@ -2,7 +2,7 @@ import "/css/main.css";
 import { settings } from "./settings.js";
 import { Parser, ParseError } from "./Parser.js";
 import { Builder } from "./Builder.js";
-import { TableNavigator } from "./TableNavigator.js";
+import { TableController } from "./TableController.js";
 import { DropZone } from "./DropZone.js";
 import { UrlCodec } from "./UrlCodec.js";
 
@@ -11,12 +11,11 @@ class App {
 	#settings;
 	#parser;
 	#builder;
-	#wrap = null;
-	#collapsedSticky = "both";
+	#defaultDocTitle = document.title;
 	#dropZone = null;
-	#navigator = null;
+	#controller = null;
 	#bgObjectUrl = null;
-	#abortCtrl = new AbortController();
+	#abortCtrl = null;
 
 	constructor(selector, cfg) {
 		const root = document.querySelector(selector);
@@ -29,8 +28,11 @@ class App {
 	}
 
 	async init() {
+		this.#abortCtrl?.abort();
+		this.#abortCtrl = new AbortController();
 		const { signal } = this.#abortCtrl;
 
+		this.#dropZone?.destroy();
 		this.#dropZone = new DropZone(window, {
 			onData: raw => this.#renderRaw(raw, { syncUrl: true }),
 			onImage: file => this.#setBackground(file),
@@ -40,69 +42,41 @@ class App {
 		window.addEventListener("hashchange", () => this.#loadInitial(), {
 			signal,
 		});
-		window.addEventListener("keydown", e => this.#handleGlobalKeydown(e), {
-			signal,
-		});
 
 		await this.#loadInitial();
 	}
 
 	destroy() {
-		this.#abortCtrl.abort();
+		this.#abortCtrl?.abort();
+		this.#abortCtrl = null;
 		this.#parser.abort();
 		this.#dropZone?.destroy();
-		this.#navigator?.destroy();
+		this.#dropZone = null;
+		this.#controller?.destroy();
+		this.#controller = null;
 		this.#resetBackground();
 		this.#root.replaceChildren();
-		this.#wrap = null;
+		document.title = this.#defaultDocTitle;
 	}
 
-	#handleGlobalKeydown(e) {
-		if (e.altKey && e.key === "Backspace") {
-			e.preventDefault();
-			this.#resetBackground();
-			if (location.hash) {
-				history.replaceState(null, "", location.pathname + location.search);
-				this.#loadDefault();
-			}
-			return;
+	#handleReset() {
+		this.#resetBackground();
+		if (location.hash) {
+			history.replaceState(null, "", location.pathname + location.search);
+			this.#loadDefault();
 		}
-
-		const tag = e.target?.tagName;
-		if (tag === "INPUT" || tag === "TEXTAREA" || e.target?.isContentEditable) {
-			return;
-		}
-
-		this.#handleLayoutShortcut(e);
-	}
-
-	#handleLayoutShortcut(e) {
-		if (!e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || !this.#wrap) {
-			return;
-		}
-
-		const actions = {
-			ArrowRight: () => document.body.setAttribute("data-wide", ""),
-			ArrowLeft: () => document.body.removeAttribute("data-wide"),
-			ArrowDown: () => (this.#wrap.dataset.sticky = "none"),
-			ArrowUp: () => (this.#wrap.dataset.sticky = this.#collapsedSticky),
-		};
-
-		const action = actions[e.key];
-		if (!action) return;
-
-		e.preventDefault();
-		action();
 	}
 
 	#setBackground(file) {
+		if (!(file instanceof Blob)) return;
+
 		if (this.#bgObjectUrl) {
 			URL.revokeObjectURL(this.#bgObjectUrl);
 		}
 		this.#bgObjectUrl = URL.createObjectURL(file);
-		document.body.style.setProperty(
-			"--page-bg",
-			`linear-gradient(oklch(0 0 0 / 0.65), oklch(0 0 0 / 0.65)), url("${this.#bgObjectUrl}")`,
+		this.#root.style.setProperty(
+			"--table-bg-image",
+			`url("${this.#bgObjectUrl}")`,
 		);
 	}
 
@@ -111,10 +85,13 @@ class App {
 			URL.revokeObjectURL(this.#bgObjectUrl);
 			this.#bgObjectUrl = null;
 		}
-		document.body.style.removeProperty("--page-bg");
+		this.#root.style.removeProperty("--table-bg-image");
+		this.#root.style.removeProperty("--table-bg-alpha");
 	}
 
 	async #loadInitial() {
+		this.#parser.abort();
+
 		try {
 			const fromUrl = await UrlCodec.decode(location.hash);
 			if (fromUrl) {
@@ -138,6 +115,8 @@ class App {
 	}
 
 	async #renderRaw(raw, { syncUrl = false } = {}) {
+		this.#parser.abort();
+
 		try {
 			const data = this.#parser.parse(raw);
 			this.#mount(data);
@@ -155,15 +134,16 @@ class App {
 	}
 
 	#mount(data) {
-		this.#navigator?.destroy();
+		this.#controller?.destroy();
 		const view = this.#builder.build(data);
-		this.#wrap = view;
 
-		const initialSticky = view.dataset.sticky ?? "none";
-		this.#collapsedSticky = initialSticky !== "none" ? initialSticky : "both";
+		const pageTitle = data.meta?.title || this.#settings.title;
+		document.title = pageTitle || this.#defaultDocTitle;
 
 		this.#root.replaceChildren(view);
-		this.#navigator = new TableNavigator(view);
+		this.#controller = new TableController(view, {
+			onReset: () => this.#handleReset(),
+		});
 	}
 
 	#handleError(err) {

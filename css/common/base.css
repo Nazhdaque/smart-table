@@ -59,10 +59,6 @@ html {
 }
 
 body {
-	--page-bg:
-		linear-gradient(oklch(0 0 0 / 0.65), oklch(0 0 0 / 0.65)),
-		url("../images/img-179.webp");
-
 	font-family: "Geologica", sans-serif;
 	font-weight: 400;
 	line-height: 1.4;
@@ -74,12 +70,6 @@ body {
 
 	display: grid;
 	grid-template-rows: auto 1fr auto;
-
-	background-image: var(--page-bg);
-	background-repeat: no-repeat;
-	background-position: center;
-	background-size: cover;
-	background-attachment: fixed;
 }
 
 @media print {
@@ -103,21 +93,5 @@ body {
 	body {
 		padding: 8mm;
 		break-after: avoid;
-	}
-
-	body::before {
-		content: "";
-		position: fixed;
-		inset: 0;
-		z-index: 0;
-		background-image: var(--page-bg);
-		background-repeat: no-repeat;
-		background-position: center;
-		background-size: cover;
-	}
-
-	body > :where(header, main, footer) {
-		position: relative;
-		z-index: 1;
 	}
 }

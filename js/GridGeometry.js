@@ -1,25 +1,22 @@
 export class GridGeometry {
-	static #AXIS_SELECTOR = 'thead th, tbody th[scope="row"]';
+	static #DIR_CONFIG = Object.freeze({
+		ArrowRight: { axis: "x", step: 1 },
+		ArrowLeft: { axis: "x", step: -1 },
+		ArrowDown: { axis: "y", step: 1 },
+		ArrowUp: { axis: "y", step: -1 },
+	});
 
-	#bodyCells;
-	#interactiveCells;
-	#desktopCells;
-	#mobileCells;
+	#bodyCells = [];
+	#interactiveCells = [];
+	#desktopCells = [];
+	#mobileCells = [];
 	#coords = new WeakMap();
 	#axisCache = new WeakMap();
 
 	constructor(table) {
-		const allCells = [...table.querySelectorAll("th, td")];
-		this.#bodyCells = [];
-		this.#interactiveCells = [];
-		this.#desktopCells = [];
-		this.#mobileCells = [];
-
-		for (const cell of allCells) {
-			const isColHeader =
-				cell.parentElement?.parentElement?.tagName === "THEAD";
+		for (const cell of table.querySelectorAll("th, td")) {
+			const isColHeader = cell.closest("thead") !== null;
 			const isRowHeader = !isColHeader && cell.matches('th[scope="row"]');
-			const isAxisHeader = isColHeader || isRowHeader;
 			const isMerged = cell.hasAttribute("data-merged");
 			const isEmpty = cell.textContent.trim() === "";
 
@@ -27,22 +24,23 @@ export class GridGeometry {
 				this.#bodyCells.push(cell);
 			}
 
-			this.#coords.set(cell, {
-				c1: Number(cell.dataset.c1),
-				c2: Number(cell.dataset.c2),
-				r1: Number(cell.dataset.r1),
-				r2: Number(cell.dataset.r2),
-				isColHeader,
-				isAxisHeader,
-			});
+			this.#coords.set(
+				cell,
+				this.#extractCoords(cell, isColHeader, isRowHeader),
+			);
 
 			if (!isEmpty) {
-				if (!isMerged) {
-					this.#interactiveCells.push(cell);
+				const isDesktop = !isMerged;
+				const isMobile = !isColHeader && (!isMerged || isRowHeader);
+
+				if (isDesktop) {
 					this.#desktopCells.push(cell);
 				}
-				if (!isColHeader && (!isMerged || isRowHeader)) {
+				if (isMobile) {
 					this.#mobileCells.push(cell);
+				}
+				if (isDesktop || isMobile) {
+					this.#interactiveCells.push(cell);
 				}
 			}
 		}
@@ -101,6 +99,24 @@ export class GridGeometry {
 		return this.#findGrid(visible, current, cur, key);
 	}
 
+	#extractCoords(cell, isColHeader, isRowHeader) {
+		const c1 = Number(cell.dataset.c1) || cell.cellIndex + 1;
+		const r1 =
+			Number(cell.dataset.r1) || (cell.parentElement?.rowIndex ?? 0) + 1;
+		const c2 = Number(cell.dataset.c2) || c1 + (cell.colSpan || 1) - 1;
+		const r2 = Number(cell.dataset.r2) || r1 + (cell.rowSpan || 1) - 1;
+
+		return Object.freeze({
+			c1,
+			c2,
+			r1,
+			r2,
+			isColHeader,
+			isRowHeader,
+			isAxisHeader: isColHeader || isRowHeader,
+		});
+	}
+
 	#findLinear(visible, current, key) {
 		if (key === "Home") return visible.at(0);
 		if (key === "End") return visible.at(-1);
@@ -109,7 +125,8 @@ export class GridGeometry {
 		if (idx === -1) return visible.at(0);
 
 		const delta = key === "ArrowDown" || key === "ArrowRight" ? 1 : -1;
-		return visible.at(Math.max(0, Math.min(visible.length - 1, idx + delta)));
+		const nextIdx = Math.max(0, Math.min(visible.length - 1, idx + delta));
+		return visible.at(nextIdx);
 	}
 
 	#findRowEdge(visible, cur, toEnd) {
@@ -120,8 +137,9 @@ export class GridGeometry {
 			const box = this.#coords.get(el);
 			if (box.r1 > cur.r2 || box.r2 < cur.r1) continue;
 
-			if (toEnd ? box.c2 > bestEdge : box.c1 < bestEdge) {
-				bestEdge = toEnd ? box.c2 : box.c1;
+			const edge = toEnd ? box.c2 : box.c1;
+			if (toEnd ? edge > bestEdge : edge < bestEdge) {
+				bestEdge = edge;
 				best = el;
 			}
 		}
@@ -130,9 +148,10 @@ export class GridGeometry {
 	}
 
 	#findGrid(visible, current, cur, key) {
-		const isHorizontal = key === "ArrowLeft" || key === "ArrowRight";
-		const step = key === "ArrowRight" || key === "ArrowDown" ? 1 : -1;
+		const dir = GridGeometry.#DIR_CONFIG[key];
+		if (!dir) return null;
 
+		const isHorizontal = dir.axis === "x";
 		let best = null;
 		let bestPrimary = Infinity;
 		let bestCross = Infinity;
@@ -141,23 +160,18 @@ export class GridGeometry {
 			if (el === current) continue;
 			const box = this.#coords.get(el);
 
-			const inDirection = isHorizontal
-				? (step > 0 ? box.c1 > cur.c2 : box.c2 < cur.c1) &&
-					box.r1 <= cur.r2 &&
-					box.r2 >= cur.r1
-				: (step > 0 ? box.r1 > cur.r2 : box.r2 < cur.r1) &&
-					box.c1 <= cur.c2 &&
-					box.c2 >= cur.c1;
+			const primary = this.#getPrimaryDistance(
+				cur,
+				box,
+				isHorizontal,
+				dir.step,
+			);
+			if (primary <= 0) continue;
 
-			if (!inDirection) continue;
-
-			const primary = isHorizontal
-				? step > 0
-					? box.c1 - cur.c2
-					: cur.c1 - box.c2
-				: step > 0
-					? box.r1 - cur.r2
-					: cur.r1 - box.r2;
+			const overlapsCross = isHorizontal
+				? box.r1 <= cur.r2 && box.r2 >= cur.r1
+				: box.c1 <= cur.c2 && box.c2 >= cur.c1;
+			if (!overlapsCross) continue;
 
 			const cross = isHorizontal
 				? Math.abs(box.r1 - cur.r1)
@@ -174,5 +188,12 @@ export class GridGeometry {
 		}
 
 		return best;
+	}
+
+	#getPrimaryDistance(cur, box, isHorizontal, step) {
+		if (isHorizontal) {
+			return step > 0 ? box.c1 - cur.c2 : cur.c1 - box.c2;
+		}
+		return step > 0 ? box.r1 - cur.r2 : cur.r1 - box.r2;
 	}
 }

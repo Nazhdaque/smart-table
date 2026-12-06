@@ -1,6 +1,7 @@
 export class DropZone {
 	static #IMAGE_EXT = /\.(webp|png|jpe?g|avif|gif|svg)$/i;
 	static #DATA_EXT = /\.(tsv|txt|tab)$/i;
+	static #MAX_DATA_BYTES = 5 * 1024 * 1024;
 
 	#onData;
 	#onImage;
@@ -30,92 +31,102 @@ export class DropZone {
 		return el;
 	}
 
-	#setActive(state) {
-		this.#overlay.classList.toggle("is-active", state);
+	#resetDrag() {
+		this.#dragDepth = 0;
+		this.#overlay.classList.remove("is-active");
+	}
+
+	#hasFiles(e) {
+		return Boolean(e.dataTransfer?.types.includes("Files"));
 	}
 
 	#bindEvents(target) {
 		const { signal } = this.#abortCtrl;
 
-		target.addEventListener(
-			"dragenter",
+		target.addEventListener("dragenter", e => this.#onDragEnter(e), { signal });
+		target.addEventListener("dragover", e => this.#onDragOver(e), { signal });
+		target.addEventListener("dragleave", e => this.#onDragLeave(e), { signal });
+		target.addEventListener("drop", e => this.#onDrop(e), { signal });
+		target.addEventListener("paste", e => this.#onPaste(e), { signal });
+		window.addEventListener("blur", () => this.#resetDrag(), { signal });
+		window.addEventListener(
+			"keydown",
 			e => {
-				if (!e.dataTransfer?.types.includes("Files")) return;
-				e.preventDefault();
-				if (++this.#dragDepth === 1) {
-					this.#setActive(true);
+				if (e.key === "Escape" && this.#dragDepth > 0) {
+					this.#resetDrag();
 				}
 			},
 			{ signal },
 		);
+	}
 
-		target.addEventListener(
-			"dragover",
-			e => {
-				if (!e.dataTransfer?.types.includes("Files")) return;
-				e.preventDefault();
-				e.dataTransfer.dropEffect = "copy";
-			},
-			{ signal },
+	#onDragEnter(e) {
+		if (!this.#hasFiles(e)) return;
+		e.preventDefault();
+		if (++this.#dragDepth === 1) {
+			this.#overlay.classList.add("is-active");
+		}
+	}
+
+	#onDragOver(e) {
+		if (!this.#hasFiles(e)) return;
+		e.preventDefault();
+		e.dataTransfer.dropEffect = "copy";
+	}
+
+	#onDragLeave(e) {
+		if (!this.#hasFiles(e)) return;
+		if (--this.#dragDepth <= 0) {
+			this.#resetDrag();
+		}
+	}
+
+	#onDrop(e) {
+		if (!this.#hasFiles(e)) return;
+		e.preventDefault();
+		this.#resetDrag();
+
+		const file = e.dataTransfer?.files?.[0];
+		if (file) {
+			this.#handleFile(file);
+		}
+	}
+
+	#onPaste(e) {
+		const tag = e.target?.tagName;
+		if (tag === "INPUT" || tag === "TEXTAREA" || e.target?.isContentEditable) {
+			return;
+		}
+
+		const imageFile = this.#extractClipboardImage(e.clipboardData);
+		if (imageFile) {
+			e.preventDefault();
+			this.#onImage?.(imageFile);
+			return;
+		}
+
+		const text = e.clipboardData?.getData("text/plain");
+		if (text?.trim()) {
+			e.preventDefault();
+			this.#onData(text);
+		}
+	}
+
+	#extractClipboardImage(clipboardData) {
+		if (!clipboardData) return null;
+
+		const fromFiles = [...(clipboardData.files ?? [])].find(f =>
+			this.#isImage(f),
 		);
+		if (fromFiles) return fromFiles;
 
-		target.addEventListener(
-			"dragleave",
-			e => {
-				if (!e.dataTransfer?.types.includes("Files")) return;
-				if (--this.#dragDepth <= 0) {
-					this.#dragDepth = 0;
-					this.#setActive(false);
-				}
-			},
-			{ signal },
-		);
+		for (const item of clipboardData.items ?? []) {
+			if (item.kind === "file" && item.type.startsWith("image/")) {
+				return item.getAsFile();
+			}
+		}
 
-		target.addEventListener(
-			"drop",
-			e => {
-				if (!e.dataTransfer?.types.includes("Files")) return;
-				e.preventDefault();
-				this.#dragDepth = 0;
-				this.#setActive(false);
-
-				const file = e.dataTransfer?.files?.[0];
-				if (file) {
-					this.#handleFile(file);
-				}
-			},
-			{ signal },
-		);
-
-		target.addEventListener(
-			"paste",
-			e => {
-				const tag = e.target?.tagName;
-				if (
-					tag === "INPUT" ||
-					tag === "TEXTAREA" ||
-					e.target?.isContentEditable
-				) {
-					return;
-				}
-
-				const imageFile = [...(e.clipboardData?.files ?? [])].find(f =>
-					this.#isImage(f),
-				);
-				if (imageFile) {
-					e.preventDefault();
-					this.#onImage?.(imageFile);
-					return;
-				}
-
-				const text = e.clipboardData?.getData("text/plain");
-				if (text?.trim()) {
-					e.preventDefault();
-					this.#onData(text);
-				}
-			},
-			{ signal },
-		);
+		return null;
 	}
 
 	#isImage(file) {
@@ -132,6 +143,16 @@ export class DropZone {
 
 		if (!DropZone.#DATA_EXT.test(file.name)) {
 			this.#onError(new Error(`Unsupported file format: ${file.name}`));
+			return;
+		}
+
+		if (file.size === 0) {
+			this.#onError(new Error(`File is empty: ${file.name}`));
+			return;
+		}
+
+		if (file.size > DropZone.#MAX_DATA_BYTES) {
+			this.#onError(new Error(`File is too large: ${file.name}`));
 			return;
 		}
 

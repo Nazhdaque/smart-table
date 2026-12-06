@@ -18,6 +18,7 @@ export const settings = Object.freeze({
 	dataUrl: "data/data.tsv",
 	title: "",
 	headers: "both",
+	text: "center",
 	sticky: "both",
 	scrollX: "auto",
 	merge: "both",

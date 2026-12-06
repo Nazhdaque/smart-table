@@ -14,7 +14,8 @@ export class Parser {
 		sticky: new Set(["none", "x", "y", "both"]),
 		scrollX: new Set(["auto", "none"]),
 		merge: new Set(["none", "x", "y", "both"]),
-		captionTag: new Set(["h1", "h2", "h3", "h4", "h5", "h6", "span"]),
+		captionTag: new Set(["h1", "h2", "h3", "h4", "h5", "h6", "span", "p"]),
+		text: new Set(["center", "start"]),
 	});
 
 	static #META_PATTERN = /^settings\s*=\s*\{([\s\S]*)\}\s*;?$/;
@@ -41,24 +42,31 @@ export class Parser {
 
 	async load(url) {
 		this.abort();
-		this.#abortCtrl = new AbortController();
+		const ctrl = new AbortController();
+		this.#abortCtrl = ctrl;
 
-		const response = await fetch(url, { signal: this.#abortCtrl.signal });
-		if (!response.ok) {
-			throw new ParseError(`HTTP ${response.status}: ${url}`);
+		try {
+			const response = await fetch(url, { signal: ctrl.signal });
+			if (!response.ok) {
+				throw new ParseError(`HTTP ${response.status}: ${url}`);
+			}
+
+			const contentType = response.headers.get("content-type") ?? "";
+			if (contentType.includes("text/html")) {
+				throw new ParseError(`File not found: ${url}`);
+			}
+
+			const text = await response.text();
+			if (text.trimStart().toLowerCase().startsWith("<!doctype")) {
+				throw new ParseError(`Invalid TSV content: ${url}`);
+			}
+
+			return this.parse(text);
+		} finally {
+			if (this.#abortCtrl === ctrl) {
+				this.#abortCtrl = null;
+			}
 		}
-
-		const contentType = response.headers.get("content-type") ?? "";
-		if (contentType.includes("text/html")) {
-			throw new ParseError(`File not found: ${url}`);
-		}
-
-		const text = await response.text();
-		if (text.trimStart().toLowerCase().startsWith("<!doctype")) {
-			throw new ParseError(`Invalid TSV content: ${url}`);
-		}
-
-		return this.parse(text);
 	}
 
 	parse(raw) {
@@ -74,21 +82,41 @@ export class Parser {
 			throw new ParseError("TSV syntax error", fatalErrors);
 		}
 
-		const { meta, rows: cleanData } = this.#extractMeta(data ?? []);
+		const { meta, rows: rawClean } = this.#extractMeta(data ?? []);
+		const cleanData = this.#trimTrailingEmptyCols(rawClean);
+
 		if (cleanData.length === 0) {
 			return { headers: [], rows: [], meta };
 		}
 
 		const [headers, ...rawRows] = cleanData;
 		const width = headers.length;
-		const rows = rawRows.map(row => {
-			if (row.length === width) return row;
-			return row.length < width
-				? [...row, ...Array(width - row.length).fill("")]
-				: row.slice(0, width);
-		});
+		const rows = rawRows.map(row => this.#normalizeRowWidth(row, width));
 
 		return { headers, rows, meta };
+	}
+
+	#trimTrailingEmptyCols(rows) {
+		if (!rows.length) return rows;
+
+		let maxCols = 0;
+		for (const row of rows) {
+			for (let i = row.length - 1; i >= maxCols; i--) {
+				if (row[i] !== "") {
+					maxCols = i + 1;
+					break;
+				}
+			}
+		}
+
+		return maxCols === 0 ? [] : rows.map(row => row.slice(0, maxCols));
+	}
+
+	#normalizeRowWidth(row, width) {
+		if (row.length === width) return row;
+		return row.length < width
+			? [...row, ...Array(width - row.length).fill("")]
+			: row.slice(0, width);
 	}
 
 	#extractMeta(data) {
@@ -96,29 +124,27 @@ export class Parser {
 		const rows = [];
 
 		for (const row of data) {
-			let nonEmptyCount = 0;
-			let candidate = "";
-
-			for (let i = 0; i < row.length; i++) {
-				if (row[i]) {
-					nonEmptyCount++;
-					candidate = row[i];
-					if (nonEmptyCount > 1) break;
-				}
-			}
-
-			const match =
-				nonEmptyCount === 1 ? candidate.match(Parser.#META_PATTERN) : null;
+			const singleCell = this.#getSingleNonEmptyCell(row);
+			const match = singleCell?.match(Parser.#META_PATTERN);
 
 			if (match) {
-				const [, body] = match;
-				Object.assign(meta, this.#parseSettings(body));
+				Object.assign(meta, this.#parseSettings(match[1]));
 			} else {
 				rows.push(row);
 			}
 		}
 
 		return { meta, rows };
+	}
+
+	#getSingleNonEmptyCell(row) {
+		let candidate = null;
+		for (let i = 0; i < row.length; i++) {
+			if (!row[i]) continue;
+			if (candidate !== null) return null;
+			candidate = row[i];
+		}
+		return candidate;
 	}
 
 	#parseSettings(body) {
@@ -136,8 +162,7 @@ export class Parser {
 				continue;
 			}
 
-			const allowed = Parser.#SCHEMA[key];
-			if (allowed?.has(val)) {
+			if (Parser.#SCHEMA[key]?.has(val)) {
 				result[key] = val;
 			}
 		}

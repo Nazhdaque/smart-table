@@ -2,6 +2,17 @@ export class Builder {
 	static #LINK_PATTERN =
 		/(\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<>"']+))/g;
 
+	static #ALLOWED_CAPTIONS = new Set([
+		"h1",
+		"h2",
+		"h3",
+		"h4",
+		"h5",
+		"h6",
+		"span",
+		"p",
+	]);
+
 	#baseOpts;
 
 	constructor(opts = {}) {
@@ -12,11 +23,12 @@ export class Builder {
 			scrollX: "auto",
 			merge: "none",
 			captionTag: "h1",
+			text: "center",
 			...opts,
 		});
 	}
 
-	build({ headers, rows, meta = {} }, fallbackTitle = "") {
+	build({ headers = [], rows = [], meta = {} } = {}, fallbackTitle = "") {
 		const opts = { ...this.#baseOpts, ...meta };
 		const title = meta.title ?? fallbackTitle ?? opts.title;
 
@@ -24,9 +36,13 @@ export class Builder {
 		const hasRowHeaders = opts.headers === "y" || opts.headers === "both";
 
 		const table = document.createElement("table");
-		const colCount = headers.length || rows?.at(0)?.length || 1;
+		const colCount = headers.length || rows.at(0)?.length || 1;
 		const showThead = hasColHeaders && headers.length > 0;
-		const bodyRows = hasColHeaders ? rows : [headers, ...rows];
+		const bodyRows = hasColHeaders
+			? rows
+			: headers.length
+				? [headers, ...rows]
+				: rows;
 		const totalRows = (showThead ? 1 : 0) + bodyRows.length;
 
 		table.setAttribute("role", "table");
@@ -34,16 +50,18 @@ export class Builder {
 		table.setAttribute("aria-rowcount", String(totalRows));
 		table.style.setProperty("--col-count", String(colCount));
 
+		const sections = [];
+
 		if (title) {
-			table.append(this.#createCaption(title, opts.captionTag));
+			sections.push(this.#createCaption(title, opts.captionTag));
 		}
 
 		if (showThead) {
-			table.append(this.#createThead(headers, opts.merge));
+			sections.push(this.#createThead(headers, opts.merge));
 		}
 
 		if (bodyRows.length > 0) {
-			table.append(
+			sections.push(
 				this.#createTbody(bodyRows, headers, {
 					hasColHeaders,
 					hasRowHeaders,
@@ -53,6 +71,7 @@ export class Builder {
 			);
 		}
 
+		table.append(...sections);
 		return this.#wrap(table, opts);
 	}
 
@@ -66,13 +85,17 @@ export class Builder {
 		wrap.tabIndex = -1;
 		wrap.dataset.sticky = opts.sticky;
 		wrap.dataset.scrollX = opts.scrollX;
+		if (opts.text === "start") {
+			wrap.style.setProperty("--cell-place", "start");
+		}
 		wrap.append(table);
 		return wrap;
 	}
 
 	#createCaption(title, captionTag) {
+		const tag = Builder.#ALLOWED_CAPTIONS.has(captionTag) ? captionTag : "h1";
 		const caption = document.createElement("caption");
-		const heading = document.createElement(captionTag);
+		const heading = document.createElement(tag);
 		heading.textContent = title;
 		caption.append(heading);
 		return caption;
@@ -90,30 +113,20 @@ export class Builder {
 			merge: merge === "x" || merge === "both" ? "x" : "none",
 		});
 
-		headRow.forEach((meta, idx) => {
-			if (meta.merged) return;
+		const cells = [];
+		for (let idx = 0; idx < headRow.length; idx++) {
+			const meta = headRow[idx];
+			if (meta.merged) continue;
 
-			const c1 = idx + 1;
 			const th = document.createElement("th");
 			th.scope = "col";
 			th.setAttribute("role", "columnheader");
-			th.setAttribute("aria-colindex", String(c1));
 			this.#renderContent(th, meta.val);
-			th.style.setProperty("--col", String(c1));
-			th.dataset.c1 = String(c1);
-			th.dataset.c2 = String(c1 + meta.colSpan - 1);
-			th.dataset.r1 = "1";
-			th.dataset.r2 = "1";
+			this.#applyGridMeta(th, meta, idx + 1, 1);
+			cells.push(th);
+		}
 
-			if (meta.colSpan > 1) {
-				th.style.setProperty("--col-span", String(meta.colSpan));
-				th.setAttribute("colspan", String(meta.colSpan));
-				th.setAttribute("aria-colspan", String(meta.colSpan));
-			}
-
-			tr.append(th);
-		});
-
+		tr.append(...cells);
 		thead.append(tr);
 		return thead;
 	}
@@ -127,50 +140,60 @@ export class Builder {
 		tbody.setAttribute("role", "rowgroup");
 
 		const grid = this.#computeSpans(rows, { merge });
+		const trList = [];
 
-		grid.forEach((rowCells, rIdx) => {
+		for (let rIdx = 0; rIdx < grid.length; rIdx++) {
+			const rowCells = grid[rIdx];
 			const tr = document.createElement("tr");
 			const r1 = rIdx + 1 + rowOffset;
 			tr.setAttribute("role", "row");
 			tr.setAttribute("aria-rowindex", String(r1));
 
-			rowCells.forEach((meta, cIdx) => {
+			const cells = [];
+			for (let cIdx = 0; cIdx < rowCells.length; cIdx++) {
+				const meta = rowCells[cIdx];
 				const isRowHead = hasRowHeaders && cIdx === 0;
-				if (meta.merged && !isRowHead) return;
+				if (meta.merged && !isRowHead) continue;
 
 				const colName = hasColHeaders ? headers[cIdx] : "";
 				const cell = this.#createCell(meta.val, colName, isRowHead);
+				this.#applyGridMeta(cell, meta, cIdx + 1, r1);
 
-				const c1 = cIdx + 1;
-				cell.setAttribute("aria-colindex", String(c1));
-				cell.style.setProperty("--col", String(c1));
-				cell.dataset.c1 = String(c1);
-				cell.dataset.c2 = String(c1 + meta.colSpan - 1);
-				cell.dataset.r1 = String(r1);
-				cell.dataset.r2 = String(r1 + meta.rowSpan - 1);
-
-				if (meta.colSpan > 1) {
-					cell.style.setProperty("--col-span", String(meta.colSpan));
-					cell.setAttribute("colspan", String(meta.colSpan));
-					cell.setAttribute("aria-colspan", String(meta.colSpan));
-				}
-				if (meta.rowSpan > 1) {
-					cell.style.setProperty("--row-span", String(meta.rowSpan));
-					cell.setAttribute("rowspan", String(meta.rowSpan));
-					cell.setAttribute("aria-rowspan", String(meta.rowSpan));
-				}
 				if (meta.merged) {
 					cell.dataset.merged = "";
 					cell.setAttribute("aria-hidden", "true");
 				}
 
-				tr.append(cell);
-			});
+				cells.push(cell);
+			}
 
-			tbody.append(tr);
-		});
+			tr.append(...cells);
+			trList.push(tr);
+		}
 
+		tbody.append(...trList);
 		return tbody;
+	}
+
+	#applyGridMeta(el, meta, c1, r1) {
+		el.setAttribute("aria-colindex", String(c1));
+		el.style.setProperty("--col", String(c1));
+		el.dataset.c1 = String(c1);
+		el.dataset.c2 = String(c1 + meta.colSpan - 1);
+		el.dataset.r1 = String(r1);
+		el.dataset.r2 = String(r1 + meta.rowSpan - 1);
+
+		if (meta.colSpan > 1) {
+			el.style.setProperty("--col-span", String(meta.colSpan));
+			el.setAttribute("colspan", String(meta.colSpan));
+			el.setAttribute("aria-colspan", String(meta.colSpan));
+		}
+
+		if (meta.rowSpan > 1) {
+			el.style.setProperty("--row-span", String(meta.rowSpan));
+			el.setAttribute("rowspan", String(meta.rowSpan));
+			el.setAttribute("aria-rowspan", String(meta.rowSpan));
+		}
 	}
 
 	#computeSpans(rows, { merge }) {
@@ -251,30 +274,47 @@ export class Builder {
 			return;
 		}
 
+		const nodes = [];
 		let lastIndex = 0;
+
 		for (const match of val.matchAll(Builder.#LINK_PATTERN)) {
 			const [full, , mdLabel, mdUrl, rawUrl] = match;
 			const start = match.index;
+			const href = this.#sanitizeUrl(mdUrl ?? rawUrl);
+
+			if (!href) continue;
 
 			if (start > lastIndex) {
-				wrapper.append(document.createTextNode(val.slice(lastIndex, start)));
+				nodes.push(document.createTextNode(val.slice(lastIndex, start)));
 			}
 
 			const link = document.createElement("a");
-			link.href = mdUrl ?? rawUrl;
+			link.href = href;
 			link.textContent = mdLabel ?? rawUrl;
 			link.target = "_blank";
 			link.rel = "noopener noreferrer";
-			wrapper.append(link);
+			nodes.push(link);
 
 			lastIndex = start + full.length;
 		}
 
 		if (lastIndex < val.length) {
-			wrapper.append(document.createTextNode(val.slice(lastIndex)));
+			nodes.push(document.createTextNode(val.slice(lastIndex)));
 		}
 
+		wrapper.append(...nodes);
 		el.append(wrapper);
+	}
+
+	#sanitizeUrl(rawUrl) {
+		try {
+			const parsed = new URL(rawUrl);
+			return parsed.protocol === "http:" || parsed.protocol === "https:"
+				? parsed.href
+				: null;
+		} catch {
+			return null;
+		}
 	}
 
 	#formatHtml(html) {
